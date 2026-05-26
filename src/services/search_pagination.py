@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
-from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from patchright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from src.utils import log_time, random_sleep
 

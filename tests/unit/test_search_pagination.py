@@ -1,6 +1,6 @@
 import asyncio
 
-from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from patchright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from src.services.search_pagination import advance_search_page
 from src.services.search_pagination import is_search_results_response

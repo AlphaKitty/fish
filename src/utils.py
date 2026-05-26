@@ -58,11 +58,35 @@ async def safe_get(data, *keys, default="暂无"):
     return data
 
 
+def _human_delay(mean: float, min_val: float = 0.1) -> float:
+    """用 gamma 分布生成类人延迟（比 uniform 更真实，值聚集在均值附近）。"""
+    # k=2 的 gamma 分布有右偏形态，模拟人类反应时间的自然分布
+    return max(min_val, random.gammavariate(alpha=2.0, beta=mean / 2.0))
+
+
 async def random_sleep(min_seconds: float, max_seconds: float):
-    """异步等待一个在指定范围内的随机时间。"""
-    delay = random.uniform(min_seconds, max_seconds)
+    """异步等待一个在指定范围内的人性化随机时间（gamma 分布）。"""
+    mean = (min_seconds + max_seconds) / 2.0
+    delay = _human_delay(mean, min_seconds)
+    # 限制在范围内
+    delay = max(min_seconds, min(max_seconds, delay))
     print(f"   [延迟] 等待 {delay:.2f} 秒... (范围: {min_seconds}-{max_seconds}s)")
     await asyncio.sleep(delay)
+
+
+async def human_scroll(page, max_scroll: int = 800, steps: int = 5) -> None:
+    """模拟人类非匀速惯性滚动：分段、加速递减、微停顿。"""
+    remaining = max_scroll
+    for i in range(steps):
+        # 滚动步长递减（模拟惯性衰减）
+        step_size = remaining * (0.35 if i == 0 else 0.25 if i == 1 else 0.18 if i == 2 else 0.12)
+        step_size = max(30, int(step_size))
+        await page.evaluate(f"window.scrollBy({{top: {step_size}, behavior: 'smooth'}})")
+        # 微停顿（50-150ms），模拟人眼阅读节奏
+        await asyncio.sleep(random.uniform(0.05, 0.15))
+        remaining -= step_size
+        if remaining <= 0:
+            break
 
 
 def log_time(message: str, prefix: str = "") -> None:

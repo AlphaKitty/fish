@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import urlencode
 
-from playwright.async_api import (
+from patchright.async_api import (
     Response,
     TimeoutError as PlaywrightTimeoutError,
     async_playwright,
@@ -37,6 +37,7 @@ from src.parsers import (
 from src.utils import (
     format_registration_days,
     get_link_unique_key,
+    human_scroll,
     log_time,
     random_sleep,
     safe_get,
@@ -537,6 +538,7 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
 
     async def _run_scrape_attempt(state_file: str, proxy_server: Optional[str]) -> int:
         processed_item_count = 0
+        skipped_by_prefilter = 0
         stop_scraping = False
 
         if not os.path.exists(state_file):
@@ -550,14 +552,12 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
             print(f"警告：读取登录状态文件失败，将直接按路径使用: {e}")
 
         async with async_playwright() as p:
-            # 反检测启动参数
+            # 反检测启动参数（Patchright 自动处理 --disable-blink-features）
             launch_args = [
-                "--disable-blink-features=AutomationControlled",
                 "--disable-dev-shm-usage",
                 "--no-sandbox",
                 "--disable-setuid-sandbox",
-                "--disable-web-security",
-                "--disable-features=IsolateOrigins,site-per-process",
+                "--disable-gpu",
             ]
 
             launch_kwargs = {"headless": RUN_HEADLESS, "args": launch_args}
@@ -607,28 +607,60 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                 saver=save_to_jsonl,
             )
 
-            # 增强反检测脚本（模拟真实移动设备）
+            # 增强反检测脚本（结合 Patchright CDP 补丁 + JS 层指纹伪造）
             await context.add_init_script("""
-                // 移除webdriver标识
+                // --- 基础属性隐藏 ---
                 Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
-
-                // 模拟真实移动设备的navigator属性
                 Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});
                 Object.defineProperty(navigator, 'languages', {get: () => ['zh-CN', 'zh', 'en-US', 'en']});
-
-                // 添加chrome对象
-                window.chrome = {runtime: {}, loadTimes: function() {}, csi: function() {}};
-
-                // 模拟触摸支持
                 Object.defineProperty(navigator, 'maxTouchPoints', {get: () => 5});
 
-                // 覆盖permissions查询（避免暴露自动化）
+                window.chrome = {runtime: {}, loadTimes: function() {}, csi: function() {}};
+
+                // 覆盖permissions查询
                 const originalQuery = window.navigator.permissions.query;
                 window.navigator.permissions.query = (parameters) => (
                     parameters.name === 'notifications' ?
                         Promise.resolve({state: Notification.permission}) :
                         originalQuery(parameters)
                 );
+
+                // --- Canvas 指纹伪造（添加轻微噪声） ---
+                const originalToDataURL = HTMLCanvasElement.prototype.toDataURL;
+                HTMLCanvasElement.prototype.toDataURL = function(type) {
+                    const context = this.getContext('2d');
+                    if (context) {
+                        const imageData = context.getImageData(0, 0, this.width, this.height);
+                        // 对第一个像素的 R 通道添加 ±1 噪声
+                        if (imageData.data.length > 0) {
+                            imageData.data[0] = Math.max(0, Math.min(255, imageData.data[0] + (Math.random() < 0.5 ? -1 : 1)));
+                        }
+                        context.putImageData(imageData, 0, 0);
+                    }
+                    return originalToDataURL.apply(this, arguments);
+                };
+
+                const originalToBlob = HTMLCanvasElement.prototype.toBlob;
+                HTMLCanvasElement.prototype.toBlob = function(callback, type, quality) {
+                    const context = this.getContext('2d');
+                    if (context) {
+                        const imageData = context.getImageData(0, 0, this.width, this.height);
+                        if (imageData.data.length > 0) {
+                            imageData.data[0] = Math.max(0, Math.min(255, imageData.data[0] + (Math.random() < 0.5 ? -1 : 1)));
+                        }
+                        context.putImageData(imageData, 0, 0);
+                    }
+                    return originalToBlob.apply(this, arguments);
+                };
+
+                // --- WebGL 指纹伪造 ---
+                const getParameter = WebGLRenderingContext.prototype.getParameter;
+                WebGLRenderingContext.prototype.getParameter = function(parameter) {
+                    // UNMASKED_VENDOR_WEBGL / UNMASKED_RENDERER_WEBGL
+                    if (parameter === 37445) { return 'Qualcomm'; }
+                    if (parameter === 37446) { return 'Adreno (TM) 650'; }
+                    return getParameter.call(this, parameter);
+                };
             """)
 
             page = await context.new_page()
@@ -644,8 +676,8 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                 log_time("[反爬] 在首页停留，模拟浏览...")
                 await random_sleep(1, 2)
 
-                # 模拟随机滚动（移动设备的触摸滚动）
-                await page.evaluate("window.scrollBy(0, Math.random() * 500 + 200)")
+                # 模拟人类惯性滚动（非匀速、分段、微停顿）
+                await human_scroll(page, max_scroll=random.randint(300, 700), steps=random.randint(3, 6))
                 await random_sleep(1, 2)
 
                 log_time("步骤 1 - 导航到搜索结果页...")
@@ -743,13 +775,12 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                 if new_publish_option:
                     try:
                         await page.click("text=新发布")
-                        await random_sleep(1, 2)  # 原来是 (1.5, 2.5)
+                        await random_sleep(2, 3)
                         async with page.expect_response(
                             is_search_results_response, timeout=20000
                         ) as response_info:
                             await page.click(f"text={new_publish_option}")
-                            # --- 修改: 增加排序后的等待时间 ---
-                            await random_sleep(2, 4)  # 原来是 (3, 5)
+                            await random_sleep(4, 6)
                         final_response = await response_info.value
                     except PlaywrightTimeoutError:
                         log_time(
@@ -763,8 +794,7 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                         is_search_results_response, timeout=20000
                     ) as response_info:
                         await page.click("text=个人闲置")
-                        # --- 修改: 将固定等待改为随机等待，并加长 ---
-                        await random_sleep(2, 4)  # 原来是 asyncio.sleep(5)
+                        await random_sleep(4, 6)
                     final_response = await response_info.value
 
                 if free_shipping:
@@ -773,7 +803,7 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                             is_search_results_response, timeout=20000
                         ) as response_info:
                             await page.click("text=包邮")
-                            await random_sleep(2, 4)
+                            await random_sleep(4, 6)
                         final_response = await response_info.value
                     except PlaywrightTimeoutError:
                         log_time("包邮筛选请求超时，继续执行。")
@@ -1083,28 +1113,43 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                                     "本商品价格位置", {}
                                 )
 
-                                analysis_dispatcher.submit(
-                                    ItemAnalysisJob(
-                                        keyword=keyword,
-                                        task_name=task_config.get(
-                                            "task_name", "Untitled Task"
-                                        ),
-                                        decision_mode=decision_mode,
-                                        analyze_images=analyze_images,
-                                        prompt_text=ai_prompt_text,
-                                        keyword_rules=tuple(keyword_rules or []),
-                                        final_record=final_record,
-                                        seller_id=str(user_id) if user_id else None,
-                                        zhima_credit_text=zhima_credit_text,
-                                        registration_duration_text=registration_duration_text,
+                                # --- 标题预过滤：排除配件/无关商品，节省 AI token ---
+                                item_title = str(item_data.get("商品标题", ""))
+                                title_exclude_kw = [
+                                    kw.strip().lower()
+                                    for kw in task_config.get("title_exclude_keywords", [])
+                                    if kw and kw.strip()
+                                ]
+                                if title_exclude_kw and any(
+                                    kw in item_title.lower() for kw in title_exclude_kw
+                                ):
+                                    hit_kw = next(
+                                        kw for kw in title_exclude_kw if kw in item_title.lower()
                                     )
-                                )
+                                    print(
+                                        f"   [预过滤] 标题命中排除词「{hit_kw}」，跳过: {item_title[:50]}..."
+                                    )
+                                    skipped_by_prefilter += 1
+                                else:
+                                    analysis_dispatcher.submit(
+                                        ItemAnalysisJob(
+                                            keyword=keyword,
+                                            task_name=task_config.get(
+                                                "task_name", "Untitled Task"
+                                            ),
+                                            decision_mode=decision_mode,
+                                            analyze_images=analyze_images,
+                                            prompt_text=ai_prompt_text,
+                                            keyword_rules=tuple(keyword_rules or []),
+                                            final_record=final_record,
+                                            seller_id=str(user_id) if user_id else None,
+                                            zhima_credit_text=zhima_credit_text,
+                                            registration_duration_text=registration_duration_text,
+                                        )
+                                    )
 
                                 processed_links.add(unique_key)
                                 processed_item_count += 1
-                                log_time(
-                                    f"商品已提交后台分析。累计处理 {processed_item_count} 个新商品。"
-                                )
 
                                 # --- 修改: 增加单个商品处理后的主要延迟 ---
                                 log_time(
@@ -1173,6 +1218,11 @@ async def scrape_xianyu(task_config: dict, debug_limit: int = 0):
                     input("按回车键关闭浏览器...")
                 await browser.close()
 
+        if skipped_by_prefilter:
+            log_time(
+                f"标题预过滤统计: 跳过 {skipped_by_prefilter} 个配件/无关商品，"
+                f"实际处理 {processed_item_count} 个商品。"
+            )
         return processed_item_count
 
     processed_item_count = 0

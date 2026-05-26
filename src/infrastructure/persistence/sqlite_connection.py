@@ -43,6 +43,7 @@ SCHEMA_STATEMENTS = (
         region TEXT,
         decision_mode TEXT NOT NULL,
         keyword_rules_json TEXT NOT NULL,
+        title_exclude_keywords TEXT NOT NULL DEFAULT '[]',
         is_running INTEGER NOT NULL
     )
     """,

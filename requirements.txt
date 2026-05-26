@@ -1,5 +1,5 @@
 python-dotenv
-playwright
+patchright
 requests
 openai
 fastapi

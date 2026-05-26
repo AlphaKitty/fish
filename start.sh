@@ -75,8 +75,8 @@ if ! command -v npm >/dev/null 2>&1; then
     MISSING_ITEMS+=("npm")
 fi
 
-if ! python3 -m playwright --version >/dev/null 2>&1; then
-    MISSING_ITEMS+=("playwright")
+if ! python3 -m patchright --version >/dev/null 2>&1; then
+    MISSING_ITEMS+=("patchright")
 fi
 
 has_browser=false
@@ -118,9 +118,9 @@ macOS 解决办法:
    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 2) 安装 Python 与 Node:
    brew install python@3.11 node
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
 4) 安装浏览器:
    brew install --cask google-chrome
    # 或
@@ -140,10 +140,10 @@ Linux (Debian/Ubuntu) 解决办法:
 2) 安装 Node.js 与 npm (LTS):
    curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
    sudo apt-get install -y nodejs
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
-   python3 -m playwright install-deps chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
+   python3 -m patchright install-deps chrome
 4) 安装浏览器:
    sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
    # 或安装 Edge:
@@ -161,10 +161,10 @@ Linux (RHEL/CentOS/Fedora) 解决办法:
    sudo dnf install -y python3 python3-pip
 2) 安装 Node.js 与 npm (LTS):
    sudo dnf install -y nodejs
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
-   python3 -m playwright install-deps chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
+   python3 -m patchright install-deps chrome
 4) 安装浏览器:
    sudo dnf install -y chromium
    # 或安装 Edge:
@@ -182,10 +182,10 @@ Linux (Arch) 解决办法:
    sudo pacman -S --noconfirm python python-pip
 2) 安装 Node.js 与 npm:
    sudo pacman -S --noconfirm nodejs npm
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
-   python3 -m playwright install-deps chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
+   python3 -m patchright install-deps chrome
 4) 安装浏览器:
    sudo pacman -S --noconfirm chromium
    # 或安装 Edge:
@@ -205,10 +205,10 @@ WSL 解决办法:
 2) 安装 Node.js 与 npm (LTS):
    curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
    sudo apt-get install -y nodejs
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
-   python3 -m playwright install-deps chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
+   python3 -m patchright install-deps chrome
 4) 安装浏览器:
    sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
    # 或在 Windows 安装 Chrome/Edge 并在 WSL 使用 Linux 版本浏览器
@@ -224,9 +224,9 @@ Windows (PowerShell) 解决办法:
 1) 安装 Python 与 Node:
    winget install Python.Python.3.11
    winget install OpenJS.NodeJS.LTS
-2) 安装 Playwright:
-   py -m pip install playwright
-   py -m playwright install chromium
+2) 安装 Patchright:
+   py -m pip install patchright
+   py -m patchright install chrome
 3) 安装浏览器:
    winget install Google.Chrome
    # 或
@@ -242,9 +242,9 @@ print_solution_generic() {
 通用解决办法:
 1) 安装 Python 3.10+ 与 pip
 2) 安装 Node.js 与 npm
-3) 安装 Playwright:
-   python3 -m pip install playwright
-   python3 -m playwright install chromium
+3) 安装 Patchright:
+   python3 -m pip install patchright
+   python3 -m patchright install chrome
 4) 安装浏览器 Chrome 或 Edge
 5) 配置文件（可选）:
    cp .env.example .env
